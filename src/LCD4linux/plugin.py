@@ -534,7 +534,7 @@ LCD4linux.WetterExtraColorCity = ConfigSelection(choices=Farbe, default="silver"
 LCD4linux.WetterExtraColorFeel = ConfigSelection(choices=Farbe, default="silver")
 LCD4linux.WetterWind = ConfigSelection(choices=[("0", _("km/h")), ("1", _("m/s"))], default="0")
 LCD4linux.WetterWindLines = ConfigSelection(choices=[("off", _("off")), ("1", _("1")), ("2", _("2"))], default="1")
-LCD4linux.MeteoURL = ConfigText(default="http://", fixed_size=False, visible_width=50)
+LCD4linux.MeteoURL = ConfigText(default="https://", fixed_size=False, visible_width=50)
 LCD4linux.MoonPath = ConfigText(default="", fixed_size=False, visible_width=50)
 LCD4linux.BlueIP = ConfigText(default="", fixed_size=False, visible_width=50)
 LCD4linux.BlueServerIP = ConfigText(default="", fixed_size=False, visible_width=50)
@@ -2566,7 +2566,7 @@ def L4log(nfo, wert=""):
 		print(f"[LCD4linux] {nfo} {wert}")
 		if nfo and str(LCD4linux.EnableEventLog.value) != "3":
 			try:
-				with open("/tmp/L4log.txt", "a") as f:
+				with open("/home/root/logs/L4log.txt", "a") as f:
 					f.write("{} {} {}\r\n".format(strftime("%H:%M:%S"), nfo, wert))
 			except OSError:
 				print("[LCD4linux] {} Logging-Error".format(strftime("%H:%M:%S")))
@@ -6139,7 +6139,7 @@ class LCDdisplayConfig(ConfigListScreen, Screen):
 			self.list1.append(getConfigListEntry(_("Switch FrameBuffer [if possible]"), LCD4linux.SwitchToFB2))
 			self.list1.append(getConfigListEntry(_("Config Backup Path [ok]>"), LCD4linux.ConfigPath))
 			self.list1.append(getConfigListEntry(_("Config Restore All Settings"), LCD4linux.ConfigWriteAll))
-			self.list1.append(getConfigListEntry(_("Debug-Logging > /tmp/L4log.txt"), LCD4linux.EnableEventLog))
+			self.list1.append(getConfigListEntry(_("Debug-Logging > /home/root/logs/L4log.txt"), LCD4linux.EnableEventLog))
 			self["config"].setList(self.list1)
 
 		elif self.mode == _("On"):
@@ -9773,7 +9773,7 @@ class UpdateStatus(Screen):
 						if self.YMCastInfo.get("input", "") == "mc_link" and LCD4linux.YMCastServerIP.value != "":
 							def getServerCoverUrl(serverIp):  # Runs in a thread.
 								server = YMC(serverIp, L4logE)
-								url = f"http://{server.IP}{server.getPlayInfo().get('albumart_url', '')}"  # NOSONAR - lokale Yamaha-API bietet kein HTTPS
+								url = f"https//{server.IP}{server.getPlayInfo().get('albumart_url', '')}"  # NOSONAR - lokale Yamaha-API bietet kein HTTPS
 								L4logE("YMC GetPic:", url)
 								return url
 
@@ -9782,7 +9782,7 @@ class UpdateStatus(Screen):
 
 							deferToThread(getServerCoverUrl, LCD4linux.YMCastServerIP.value).addCallbacks(boundFunction(self.getSonosPic, GoogleCover), getServerCoverUrlError)
 						else:
-							url = f"http://{self.YMCastSoCo.IP}{self.YMCastInfo.get('albumart_url', '')}"  # NOSONAR - lokales Yamaha-Gerät bietet kein HTTPS
+							url = f"https://{self.YMCastSoCo.IP}{self.YMCastInfo.get('albumart_url', '')}"  # NOSONAR - lokales Yamaha-Gerät bietet kein HTTPS
 							L4logE("YMC GetPic:", url)
 							self.getSonosPic(GoogleCover, url)
 				if tt == 0:
@@ -9840,7 +9840,7 @@ class UpdateStatus(Screen):
 			else:
 				L4log("LCD-Queue full, Thread hanging?")
 		else:
-			LCD4linuxPIC(self, session)
+			LCD4linuxPIC(self)
 
 	def runBitrateTimer(self):
 		self.BitrateTimer.stop()
@@ -10291,7 +10291,7 @@ class UpdateStatus(Screen):
 			results = loads(jsonData).get("results", [None])[0]
 		except Exception as err:
 			self.WetterOK = False
-			L4log(f"Wetter{ConfigWWW}-citysearch: invalid json data from MSN-server: {str(err)}")
+			L4log(f"Wetter{ConfigWWW}-citysearch: invalid json data from weather-server: {str(err)}")
 			return
 		if results:
 			cityname = results["name"] if "name" in results else ""
@@ -10681,7 +10681,7 @@ def LCD4linuxPICThread(self, session):
 	global ThreadRunning
 	ThreadRunning = 1
 	try:
-		LCD4linuxPIC(self, session)
+		LCD4linuxPIC(self)
 	except Exception:
 		L4log("Thread Error:", format_exc())
 		try:
@@ -10955,7 +10955,7 @@ def MoonDistance(now=None):
 	return 385000.5584 - 20905.3550 * cos(GM) - 3699.1109 * cos(DD - GM) - 2955.9676 * cos(DD) - 569.9251 * cos(2.0 * GM)
 
 
-def LCD4linuxPIC(self, session):
+def LCD4linuxPIC(self):
 	global wwwWetter
 	global wwwMeteo
 	global OSDon
@@ -10998,7 +10998,7 @@ def LCD4linuxPIC(self, session):
 				HLS[1] -= 0.5
 				if HLS[1] < 0.1:
 					HLS[1] = 0.1
-			RGB = tuple(map(lambda x: int(x * 255), hls_to_rgb(HLS[0], HLS[1], HLS[2])))
+			RGB = tuple(int(x * 255) for x in hls_to_rgb(HLS[0], HLS[1], HLS[2]))
 			Col = self.draw[draw].draw.draw_ink(RGB)
 			mask = font.getmask(f"{TXT}  ", "1")
 			self.draw[draw].draw.draw_bitmap((tx0, ty0), mask, Col)
@@ -11329,8 +11329,8 @@ def LCD4linuxPIC(self, session):
 		return cover
 
 # Wetter
-	def putWetter(workaround, draw, im):
-		(ConfigPos, ConfigZoom, ConfigAlign, ConfigSplit, ConfigType, ConfigColor, ConfigShadow, ConfigAppendC, ConfigWWW, ConfigFont) = workaround
+	def putWetter(Para, draw, im):
+		(ConfigPos, ConfigZoom, ConfigAlign, ConfigSplit, ConfigType, ConfigColor, ConfigShadow, ConfigAppendC, ConfigWWW, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigAppendC = int(ConfigAppendC)
 		ConfigZoom = int(ConfigZoom)
@@ -11669,8 +11669,8 @@ def LCD4linuxPIC(self, session):
 			L4log("Error put Weather")
 
 # Meteo station
-	def putMeteo(workaround, draw, im):
-		(ConfigPos, ConfigZoom, ConfigAlign, ConfigSplit, ConfigType, ConfigColor) = workaround
+	def putMeteo(Para, draw, im):
+		(ConfigPos, ConfigZoom, ConfigAlign, ConfigSplit, ConfigType, ConfigColor) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigZoom = int(ConfigZoom)
 		global MeteoType
@@ -11765,8 +11765,8 @@ def LCD4linuxPIC(self, session):
 			self.im[im].paste(imW, (POSX, ConfigPos))
 
 # show Mondphase
-	def putMoonPH(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigFontSize, ConfigAlign, ConfigInfo, ConfigTrends, ConfigSplit, ConfigColor, ConfigShadow, ConfigFont) = workaround
+	def putMoonPH(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigFontSize, ConfigAlign, ConfigInfo, ConfigTrends, ConfigSplit, ConfigColor, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		global OldMoonDist
@@ -11833,8 +11833,8 @@ def LCD4linuxPIC(self, session):
 				ConfigPos += int(h * 0.9)
 
 # Text File
-	def putTextFile(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigFont, ConfigAlign, ConfigColor, ConfigBackColor, ConfigShadow, TextFile) = workaround
+	def putTextFile(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigFont, ConfigAlign, ConfigColor, ConfigBackColor, ConfigShadow, TextFile) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		if ConfigMode is True and isfile(TextFile) is False:
@@ -11859,8 +11859,8 @@ def LCD4linuxPIC(self, session):
 				L4log("Error reading", TextFile)
 
 # String-Text
-	def putString(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigFont, ConfigAlign, ConfigSplit, ConfigColor, ConfigBackColor, ConfigShadow, ConfigText) = workaround
+	def putString(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigFont, ConfigAlign, ConfigSplit, ConfigColor, ConfigBackColor, ConfigShadow, ConfigText) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -11874,8 +11874,8 @@ def LCD4linuxPIC(self, session):
 		ShadowText(draw, POSX, current_h, line, font, ConfigColor, ConfigShadow)
 
 # external IP Address
-	def putExternalIP(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigFont, ConfigAlign, ConfigSplit, ConfigColor, ConfigBackColor, ConfigShadow, ConfigText) = workaround
+	def putExternalIP(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigFont, ConfigAlign, ConfigSplit, ConfigColor, ConfigBackColor, ConfigShadow, ConfigText) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -11889,8 +11889,8 @@ def LCD4linuxPIC(self, session):
 		ShadowText(draw, POSX, current_h, line, font, ConfigColor, ConfigShadow)
 
 # HTTP Text
-	def putHTTP(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigColor, ConfigBackColor, HTTPurl, ConfigShadow, ConfigFont) = workaround
+	def putHTTP(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigColor, ConfigBackColor, HTTPurl, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		t = ["not found"]
@@ -11914,8 +11914,8 @@ def LCD4linuxPIC(self, session):
 				current_h += h
 
 # HTTP WWW Site
-	def putWWW(workaround, draw, im):
-		(PIC, ConfigPos, ConfigSize, ConfigAlign, ConfigCutX, ConfigCutY, ConfigCutW, ConfigCutH) = workaround
+	def putWWW(Para, draw, im):
+		(PIC, ConfigPos, ConfigSize, ConfigAlign, ConfigCutX, ConfigCutY, ConfigCutW, ConfigCutH) = Para
 		MAX_W, MAX_H = self.im[im].size
 		if isfile(WWWpic % PIC):
 			if isfile(WWWpic % f"{PIC}p"):
@@ -11943,8 +11943,8 @@ def LCD4linuxPIC(self, session):
 					L4log("Error resize WWW")
 
 # Clock
-	def putClock(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigType, ConfigSpacing, ConfigAnalog, ConfigColor, ConfigShadow, ConfigNum, ConfigFont) = workaround
+	def putClock(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigType, ConfigSpacing, ConfigAnalog, ConfigColor, ConfigShadow, ConfigNum, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -12091,8 +12091,8 @@ def LCD4linuxPIC(self, session):
 				pp += h if int(ConfigSpacing) == 0 else h - int(h2 / (5 - int(ConfigSpacing)))
 
 # Cover
-	def putCover(workaround, ConfigLCD, draw, im):
-		(ConfigPos, ConfigSize, ConfigSizeH, ConfigAlign, ConfigTransp, ConfigTrim) = workaround
+	def putCover(Para, ConfigLCD, draw, im):
+		(ConfigPos, ConfigSize, ConfigSizeH, ConfigAlign, ConfigTransp, ConfigTrim) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		ConfigSizeH = int(ConfigSizeH)
@@ -12198,8 +12198,8 @@ def LCD4linuxPIC(self, session):
 			ShadowText(draw, POSX, ConfigPos, self.CoverError, font, "red", True)
 
 # Bild
-	def putBild(workaround, ConfigLCD, draw, im):
-		(ConfigPos, ConfigSize, ConfigSizeH, ConfigAlign, ConfigQuick, ConfigTransp, ConfigRotate, ConfigFile, ConfigFileOrg) = workaround
+	def putBild(Para, ConfigLCD, draw, im):
+		(ConfigPos, ConfigSize, ConfigSizeH, ConfigAlign, ConfigQuick, ConfigTransp, ConfigRotate, ConfigFile, ConfigFileOrg) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		ConfigSizeH = int(ConfigSizeH)
@@ -12362,8 +12362,8 @@ def LCD4linuxPIC(self, session):
 				L4log("put Grab Error:", format_exc())
 
 # Timer Record
-	def putTimer(workaround, draw, im):
-		(ConfigBox, ConfigPos, ConfigSize, ConfigProzent, ConfigLines, ConfigType, ConfigType2, ConfigAlign, ConfigSplit, ConfigColor, ConfigShadow, ConfigFont) = workaround
+	def putTimer(Para, draw, im):
+		(ConfigBox, ConfigPos, ConfigSize, ConfigProzent, ConfigLines, ConfigType, ConfigType2, ConfigAlign, ConfigSplit, ConfigColor, ConfigShadow, ConfigFont) = Para
 		ConfigSize = int(ConfigSize)
 		ConfigPos = int(ConfigPos)
 		font = ImageFont.truetype(ConfigFont, ConfigSize)
@@ -12420,8 +12420,8 @@ def LCD4linuxPIC(self, session):
 			self.draw[draw].text((POSX, POSY), str(timercount), font=font, fill="white")
 
 # Picon
-	def putPicon(workaround, draw, im):
-		(ConfigSize, ConfigPos, ConfigAlign, ConfigFullScreen, ConfigSplit, ConfigTextSize, Picon2) = workaround
+	def putPicon(Para, draw, im):
+		(ConfigSize, ConfigPos, ConfigAlign, ConfigFullScreen, ConfigSplit, ConfigTextSize, Picon2) = Para
 		ConfigSize = int(ConfigSize)
 		ConfigPos = int(ConfigPos)
 		ConfigTextSize = int(ConfigTextSize)
@@ -12463,22 +12463,13 @@ def LCD4linuxPIC(self, session):
 				name = normalize('NFKD', self.Lchannel_name)
 				name = "{}.png".format(sub(r'[^a-z0-9]', '', str(name).replace('&', 'and').replace('+', 'plus').replace('*', 'star').lower()))
 				name5 = getPiconName(self.LsreftoString)
-				PIC.append(join(P2, name3))
-				PIC.append(join(P2, name2))
-				PIC.append(join(P2, name))
-				PIC.append(join(P2, name4))
-				PIC.append(join(P2, name5))
+				PIC.extend([join(P2, name3), join(P2, name2), join(P2, name), join(P2, name4), join(P2, name5)])
 				fields = picon.split("_", 3)
 				if fields[0] in ("4097", "5001", "5002", "5003"):
 					fields[0] = "1"
 					PIC.append(join(P2, "_".join(fields)))
 				if len(P2A) > 3:
-					PIC.append(join(P2A, picon))
-					PIC.append(join(P2A, name3))
-					PIC.append(join(P2A, name2))
-					PIC.append(join(P2A, name))
-					PIC.append(join(P2A, name4))
-					PIC.append(join(P2A, name5))
+					PIC.extend([join(P2A, picon), join(P2A, name3), join(P2A, name2), join(P2A, name), join(P2A, name4), join(P2A, name5)])
 					fields = picon.split("_", 3)
 					if fields[0] in ("4097", "5001", "5002", "5003"):
 						fields[0] = "1"
@@ -12487,9 +12478,9 @@ def LCD4linuxPIC(self, session):
 				if len(fields) > 2 and fields[2] not in ["1", "2"]:
 					fields[2] = "1"
 					picon = "_".join(fields)
-					PIC.append(join(P2, picon))
+					PIC.extend([join(P2, picon)])
 					if len(P2A) > 3:
-						PIC.append(join(P2A, picon))
+						PIC.extend([join(P2A, picon)])
 				PIC.append(join(P2, "picon_default.png"))
 				L4logE("Piconsearch", f"{PIC}")
 				for Pic in PIC:
@@ -12557,8 +12548,8 @@ def LCD4linuxPIC(self, session):
 					L4log("Error put Picon")
 
 # aktive Sendernummer
-	def putChannelNum(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigBackColor, ConfigColor, ConfigShadow, ConfigFont) = workaround
+	def putChannelNum(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigBackColor, ConfigColor, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -12576,8 +12567,8 @@ def LCD4linuxPIC(self, session):
 			ShadowText(draw, lx, ConfigPos, num, font, ConfigColor, ConfigShadow)
 
 # aktive Sendername
-	def putChannel(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigProzent, ConfigLines, ConfigAlign, ConfigSplit, ConfigColor, ConfigShadow, ConfigFont) = workaround
+	def putChannel(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigProzent, ConfigLines, ConfigAlign, ConfigSplit, ConfigColor, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -12605,11 +12596,11 @@ def LCD4linuxPIC(self, session):
 			writeMultiline(channel_name, ConfigSize, ConfigPos, ConfigLines, ConfigColor, ConfigAlign, ConfigSplit, draw, im, ConfigFont=ConfigFont, Shadow=ConfigShadow, Width=Progress)
 
 # Progress Bar
-	def putProgress(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigProzent, ConfigType, ConfigColor, ConfigColorText, ConfigColorBG, ConfigAlign, ConfigMinutes, ConfigBorder, ConfigShadow, ConfigShadowBar, ConfigFont) = workaround
+	def putProgress(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigProzent, ConfigType, ConfigColor, ConfigColorText, ConfigColorBG, ConfigAlign, ConfigMinutes, ConfigBorder, ConfigShadow, ConfigShadowBar, ConfigFont) = Para
+		global isVideoPlaying
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
-		global isVideoPlaying
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -12853,16 +12844,16 @@ def LCD4linuxPIC(self, session):
 						self.draw[draw].rectangle((POSX + 9, ConfigPos, POSX + ProgressBar + 11, ConfigPos + ConfigSize), outline="yellow")
 
 # Popup Text
-	def putPopup(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigColor, ConfigBackColor, ConfigAlign, ConfigFont) = workaround
+	def putPopup(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigColor, ConfigBackColor, ConfigAlign, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		writeMultiline(PopText[1].replace("\r", ""), ConfigSize, ConfigPos, 10, ConfigColor, ConfigAlign, False, draw, im, ConfigFont=ConfigFont, ConfigBackColor=ConfigBackColor)
 		writeMultiline(PopText[0], int(ConfigSize / 2.5), ConfigPos - int(ConfigSize / 2.5), 1, ConfigColor, ConfigAlign, False, draw, im, ConfigFont=ConfigFont, ConfigBackColor=ConfigBackColor)
 
 # Volume
-	def putVol(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigProzent, ConfigAlign, ConfigSplit, ConfigColor, ConfigShadow) = workaround
+	def putVol(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigProzent, ConfigAlign, ConfigSplit, ConfigColor, ConfigShadow) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -12898,8 +12889,8 @@ def LCD4linuxPIC(self, session):
 				self.im[im].paste(pil_image, (POSX + 5, ConfigPos))
 
 # Provider
-	def putProv(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigColor, ConfigType, ConfigShadow, ConfigFont) = workaround
+	def putProv(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigColor, ConfigType, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -12939,8 +12930,8 @@ def LCD4linuxPIC(self, session):
 				ShadowText(draw, lx, ConfigPos, provider, font, ConfigColor, ConfigShadow)
 
 # Satellit
-	def putSat(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigColor, ConfigType, ConfigShadow, ConfigFont) = workaround
+	def putSat(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigColor, ConfigType, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -13021,8 +13012,8 @@ def LCD4linuxPIC(self, session):
 					ShadowText(draw, lx, ConfigPos, Code_utf8(orbital), font, ConfigColor, ConfigShadow)
 
 # Signalstaerke Balken
-	def putSignal(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigProzent, ConfigAlign, ConfigSplit, ConfigColor, ConfigGradient) = workaround
+	def putSignal(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigProzent, ConfigAlign, ConfigSplit, ConfigColor, ConfigGradient) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -13063,8 +13054,8 @@ def LCD4linuxPIC(self, session):
 				self.draw[draw].rectangle((POSX + 10, ConfigPos, POSX + int(ProgressBar * staerke / 100) + 10, ConfigPos + ConfigSize), fill=ConfigColor)
 
 # aktive Event
-	def putProg(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigProzent, ConfigLines, ConfigType, ConfigColor, ConfigAlign, ConfigSplit, ConfigShadow, ConfigFont) = workaround
+	def putProg(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigProzent, ConfigLines, ConfigType, ConfigColor, ConfigAlign, ConfigSplit, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -13085,8 +13076,8 @@ def LCD4linuxPIC(self, session):
 			writeMultiline(sts, ConfigSize, ConfigPos, ConfigLines, ConfigColor, ConfigAlign, ConfigSplit, draw, im, ConfigFont=ConfigFont, Shadow=ConfigShadow, Width=getProgess(MAX_W, ConfigProzent))
 
 # next Event
-	def putProgNext(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigProzent, ConfigLines, ConfigType, ConfigColor, ConfigAlign, ConfigSplit, ConfigShadow, ConfigFont) = workaround
+	def putProgNext(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigProzent, ConfigLines, ConfigType, ConfigColor, ConfigAlign, ConfigSplit, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -13137,8 +13128,8 @@ def LCD4linuxPIC(self, session):
 				writeMultiline(sts, ConfigSize, ConfigPos, ConfigLines, ConfigColor, ConfigAlign, ConfigSplit, draw, im, ConfigFont=ConfigFont, Shadow=ConfigShadow, Width=getProgess(MAX_W, ConfigProzent))
 
 # show extended Description
-	def putDescription(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigProzent, ConfigLines, ConfigColor, ConfigAlign, ConfigSplit, ConfigType, ConfigShadow, ConfigInfo, ConfigFont) = workaround
+	def putDescription(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigProzent, ConfigLines, ConfigColor, ConfigAlign, ConfigSplit, ConfigType, ConfigShadow, ConfigInfo, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -13183,8 +13174,8 @@ def LCD4linuxPIC(self, session):
 			writeMultiline(event_name.replace("\x8A", "\n"), ConfigSize, ConfigPos, ConfigLines, ConfigColor, ConfigAlign, ConfigSplit, draw, im, ConfigFont=ConfigFont, Shadow=ConfigShadow, Width=getProgess(MAX_W, ConfigProzent))
 
 # Tuner
-	def putTuner(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigType, ConfigActive, ConfigFont) = workaround
+	def putTuner(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigType, ConfigActive, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -13241,8 +13232,8 @@ def LCD4linuxPIC(self, session):
 					lx += w
 
 # TunerInfo + Sensors
-	def putInfo(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigLines, ConfigSplit, ConfigColor, ConfigInfo, ConfigShadow, ConfigFont) = workaround
+	def putInfo(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigLines, ConfigSplit, ConfigColor, ConfigInfo, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 
@@ -13289,8 +13280,8 @@ def LCD4linuxPIC(self, session):
 		writeMultiline(i, ConfigSize, ConfigPos, ConfigLines, ConfigColor, ConfigAlign, ConfigSplit, draw, im, False, ConfigFont=ConfigFont, Shadow=ConfigShadow)
 
 # Audio/Video
-	def putAV(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigColor, ConfigShadow, ConfigType, ConfigFont) = workaround
+	def putAV(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigColor, ConfigShadow, ConfigType, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -13346,8 +13337,8 @@ def LCD4linuxPIC(self, session):
 			ShadowText(draw, lx + Posx, Posy, Video, font, ConfigColor, ConfigShadow)
 
 # Bitrate
-	def putBitrate(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigColor, ConfigShadow, ConfigFont) = workaround
+	def putBitrate(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigColor, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -13363,8 +13354,8 @@ def LCD4linuxPIC(self, session):
 			ShadowText(draw, 0, ConfigPos, "no Bitrate-Plugin", font, ConfigColor, ConfigShadow)
 
 # Online-Ping
-	def putOnline(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigColor, ConfigType, ConfigShow, ConfigTimeout, ConfigList, ConfigShadow, ConfigFont) = workaround
+	def putOnline(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigColor, ConfigType, ConfigShow, ConfigTimeout, ConfigList, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		if self.NetworkConnectionAvailable or self.NetworkConnectionAvailable is None:
@@ -13410,8 +13401,8 @@ def LCD4linuxPIC(self, session):
 						L4log("Ping-Error", TT)
 
 # www Remote Box
-	def putRemoteBox(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigColor, ConfigProzent, ConfigShow, ConfigShadow, ConfigFont) = workaround
+	def putRemoteBox(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigColor, ConfigProzent, ConfigShow, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 
@@ -13477,8 +13468,8 @@ def LCD4linuxPIC(self, session):
 			wwwBcount += 1
 
 # Data-Devices
-	def putDev(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigColor, ConfigList, ConfigShadow, ConfigType, ConfigWarning, ConfigFont) = workaround
+	def putDev(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigColor, ConfigList, ConfigShadow, ConfigType, ConfigWarning, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		global DeviceRemove
@@ -13560,8 +13551,8 @@ def LCD4linuxPIC(self, session):
 					DeviceRemove.append(ll)
 
 # HDD
-	def putHdd(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigType) = workaround
+	def putHdd(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigType) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -13591,8 +13582,8 @@ def LCD4linuxPIC(self, session):
 				pass
 
 # Mute
-	def putMute(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit) = workaround
+	def putMute(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		try:
@@ -13614,8 +13605,8 @@ def LCD4linuxPIC(self, session):
 			pass
 
 # show OSCAM
-	def putOSCAM(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigColor, ConfigBackColor, ConfigAlign, ConfigSplit) = workaround
+	def putOSCAM(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigColor, ConfigBackColor, ConfigAlign, ConfigSplit) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -13658,8 +13649,8 @@ def LCD4linuxPIC(self, session):
 			self.draw[draw].text((POSX + (MAX_W - w) / 2, ConfigPos), Code_utf8(_("OSCAM not running")), font=font, fill=ConfigColor)
 
 # show ecm.info
-	def putECM(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigColor, ConfigBackColor, ConfigAlign, ConfigSplit) = workaround
+	def putECM(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigColor, ConfigBackColor, ConfigAlign, ConfigSplit) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		h = 0
@@ -13696,8 +13687,8 @@ def LCD4linuxPIC(self, session):
 				self.draw[draw].text((POSX + int(MAX_W / p[idx]), ConfigPos), info.get(data.lower(), ""), font=font, fill=ConfigColor)
 
 # show Title
-	def putTitle(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigProzent, ConfigLines, ConfigColor, ConfigAlign, ConfigSplit, ConfigShadow, ConfigFont) = workaround
+	def putTitle(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigProzent, ConfigLines, ConfigColor, ConfigAlign, ConfigSplit, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -13736,8 +13727,8 @@ def LCD4linuxPIC(self, session):
 			writeMultiline(Title, ConfigSize, ConfigPos, ConfigLines, ConfigColor, ConfigAlign, ConfigSplit, draw, im, ConfigFont=ConfigFont, Shadow=ConfigShadow, Width=getProgess(MAX_W, ConfigProzent))
 
 # show Comments
-	def putComm(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigProzent, ConfigLines, ConfigColor, ConfigAlign, ConfigSplit, ConfigShadow, ConfigFont) = workaround
+	def putComm(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigProzent, ConfigLines, ConfigColor, ConfigAlign, ConfigSplit, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 
@@ -13792,8 +13783,8 @@ def LCD4linuxPIC(self, session):
 			writeMultiline(Info, ConfigSize, ConfigPos, ConfigLines, ConfigColor, ConfigAlign, ConfigSplit, draw, im, ConfigFont=ConfigFont, Shadow=ConfigShadow, Width=getProgess(MAX_W, ConfigProzent))
 
 # show Fritz Pictures
-	def putFritzPic(workaround, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit) = workaround
+	def putFritzPic(Para, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		if (len(FritzList) == 0 and ConfigMode is False) or int(LCD4linux.FritzPictures.value) == 0:
@@ -13888,8 +13879,8 @@ def LCD4linuxPIC(self, session):
 				self.im[im].paste(imW, (POSX, ConfigPos))
 
 # show FritzCall
-	def putFritz(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigColor, ConfigBackColor, ConfigAlign, ConfigType, ConfigPicPos, ConfigPicSize, ConfigPicAlign, ConfigShadow, ConfigFont) = workaround
+	def putFritz(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigColor, ConfigBackColor, ConfigAlign, ConfigType, ConfigPicPos, ConfigPicSize, ConfigPicAlign, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -14012,8 +14003,8 @@ def LCD4linuxPIC(self, session):
 			putFritzPic(Para, im)
 
 # show Mail
-	def putMail(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigProzent, ConfigColor, ConfigBackColor, ConfigAlign, ConfigSplit, ConfigLines, ConfigType, ConfigProfil, ConfigShadow, ConfigFont) = workaround
+	def putMail(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigProzent, ConfigColor, ConfigBackColor, ConfigAlign, ConfigSplit, ConfigLines, ConfigType, ConfigProfil, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		h = 0
@@ -14087,8 +14078,8 @@ def LCD4linuxPIC(self, session):
 					POSY += ConfigSize
 
 # show Ereignis Icon Bar
-	def putIconBar(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigType, ConfigPopup, ConfigPopupLCD) = workaround
+	def putIconBar(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigType, ConfigPopup, ConfigPopupLCD) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		global SaveEventList
@@ -14174,8 +14165,8 @@ def LCD4linuxPIC(self, session):
 				pass
 
 # show Sonnenaufgang
-	def putSun(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigColor, ConfigBackColor, ConfigAlign, ConfigSplit, ConfigType, ConfigShadow, ConfigFont) = workaround
+	def putSun(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigColor, ConfigBackColor, ConfigAlign, ConfigSplit, ConfigType, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -14231,8 +14222,8 @@ def LCD4linuxPIC(self, session):
 			ShadowText(draw, POSXi, POSY, sunset_text, font, ConfigColor, ConfigShadow)
 
 # show Mondauf- / untergang
-	def putMoonRS(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigColor, ConfigBackColor, ConfigAlign, ConfigSplit, ConfigType, ConfigShadow, ConfigFont) = workaround
+	def putMoonRS(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigColor, ConfigBackColor, ConfigAlign, ConfigSplit, ConfigType, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -14288,8 +14279,8 @@ def LCD4linuxPIC(self, session):
 			ShadowText(draw, POSXi, POSY, moonset_text, font, ConfigColor, ConfigShadow)
 
 # Netatmo
-	def putNetatmo(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigStation, ConfigModule, ConfigModuleUser, ConfigBasis, ConfigName, ConfigType, ConfigType2, ConfigColor, ConfigShadow, ConfigFont) = workaround
+	def putNetatmo(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigStation, ConfigModule, ConfigModuleUser, ConfigBasis, ConfigName, ConfigType, ConfigType2, ConfigColor, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 
@@ -14461,8 +14452,8 @@ def LCD4linuxPIC(self, session):
 				ShadowText(draw, POSX + w, POSY + h + h, self.NOISE, font3, ConfigColor[0], ConfigShadow)
 
 # Netstmo CO2
-	def putNetatmoIllu(workaround, draw, im):
-		(CW, ConfigPos, ConfigSize, ConfigLen, ConfigAlign, ConfigSplit, ConfigStation, ConfigType) = workaround
+	def putNetatmoIllu(Para, draw, im):
+		(CW, ConfigPos, ConfigSize, ConfigLen, ConfigAlign, ConfigSplit, ConfigStation, ConfigType) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		ConfigLen = int(ConfigLen)
@@ -14529,8 +14520,8 @@ def LCD4linuxPIC(self, session):
 					ShadowText(draw, min(max(POSX + 1 + int((ConfigSize - w1) / 2), 0), MAX_W - w1), ConfigPos + int((ConfigSize - h) / 2) + h, dis_reason, font, ScaleGtoR(staerke), True)
 
 # Kalender
-	def putCalendar(workaround, draw, im):
-		(ConfigPos, ConfigZoom, ConfigAlign, ConfigSplit, ConfigType, ConfigTypeE, ConfigLayout, ConfigColor, ConfigBackColor, ConfigCaptionColor, ConfigShadow, ConfigFont) = workaround
+	def putCalendar(Para, draw, im):
+		(ConfigPos, ConfigZoom, ConfigAlign, ConfigSplit, ConfigType, ConfigTypeE, ConfigLayout, ConfigColor, ConfigBackColor, ConfigCaptionColor, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigZoom = int(ConfigZoom)
 		global CalType
@@ -14698,8 +14689,8 @@ def LCD4linuxPIC(self, session):
 				pass
 
 # Kalender-Liste
-	def putCalendarList(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigProzent, ConfigAlign, ConfigSplit, ConfigType, ConfigLines, ConfigColor, ConfigShadow, ConfigFont) = workaround
+	def putCalendarList(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigProzent, ConfigAlign, ConfigSplit, ConfigType, ConfigLines, ConfigColor, ConfigShadow, ConfigFont) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -14784,8 +14775,8 @@ def LCD4linuxPIC(self, session):
 			writeMultiline(aa[:-2], int(ConfigSize), POSY, int(ConfigLines), ConfigColor, ConfigAlign, ConfigSplit, draw, im, ConfigFont=ConfigFont, Shadow=ConfigShadow, Width=CW, PosX=int(POSX))
 
 # show isRecording
-	def putRecording(workaround, draw, im):
-		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigType) = workaround
+	def putRecording(Para, draw, im):
+		(ConfigPos, ConfigSize, ConfigAlign, ConfigSplit, ConfigType) = Para
 		ConfigPos = int(ConfigPos)
 		ConfigSize = int(ConfigSize)
 		MAX_W, MAX_H = self.im[im].size
@@ -14820,8 +14811,8 @@ def LCD4linuxPIC(self, session):
 					self.draw[draw].ellipse((POSX - i, ConfigPos - i, POSX + ConfigSize + i, ConfigPos + ConfigSize + i), outline="yellow")
 
 # show Box
-	def putBox(workaround, draw, im):
-		(x1, y1, x2, y2, ConfigColor, ConfigBackColor) = workaround
+	def putBox(Para, draw, im):
+		(x1, y1, x2, y2, ConfigColor, ConfigBackColor) = Para
 		x1 = int(x1)
 		y1 = int(y1)
 		x2 = int(x2)
@@ -14985,9 +14976,10 @@ def LCD4linuxPIC(self, session):
 				LCD4linux.ScreenActive.value = ScreenActive[0]
 				ScreenTime = 0
 			self.SaveisMediaPlayer = isMediaPlayer
-			isMediaPlayer = ""
 			rmFile(MP3tmp)
 #			rmFile(GoogleCover)
+			isMediaPlayer = ""
+			logtext = ""
 			if self.SonosRunning:
 				isMediaPlayer, logtext = ("sonos", "detected Sonos")
 			elif self.YMCastRunning:
@@ -15002,19 +14994,18 @@ def LCD4linuxPIC(self, session):
 				if self.Lpath and self.Lpath.startswith("http") and self.Llength and self.Llength[0] == -1:
 					if LCD4linux.Streaming.value == "0":  # autodetect mode?
 						if InfoBar and InfoBar.instance and InfoBar.instance.servicelist:  # current E2 mode: 0=TV, 1=Radio
-							isMediaPlayer, logtext = ("", "detected IPTV") if InfoBar.instance.servicelist.mode == 0 else ("mp3", "detected AudioMedia")
+							isMediaPlayer, logtext = ("", "detected IP-Videostream") if InfoBar.instance.servicelist.mode == 0 else ("mp3", "detected IP-Audiostream")
 						else:
 							isMediaPlayer, logtext = ("", "detection error: 'InfoBar.instance.servicelist.mode' is not available")
 					else:
-						isMediaPlayer, logtext = ("", "forced IPTV by setting") if LCD4linux.Streaming.value == "1" else ("mp3", "forced AudioMedia by setting")
+						isMediaPlayer, logtext = ("", "forced mode 'on' by user setting") if LCD4linux.Streaming.value == "1" else ("mp3", "forced mode 'media' by user setting")
 				else:
-					isMediaPlayer, logtext = ("mp3", "detected VOD Media")
+					isMediaPlayer, logtext = ("mp3", "detected VOD-Stream")
 			elif "0:0:0:0:0:0:0:0:0:" in sref:
-				isMediaPlayer, logtext = ("record", "detected Video")
+				isMediaPlayer, logtext = ("record", "detected recorded Media")
 			else:
 				self.CoverIm = None
 				self.CoverName = ["-", "-"]
-				logtext = ""
 			L4log(logtext)
 			if isMediaPlayer != "mp3" and isMediaPlayer != "record":
 				rmFile("/tmp/.cover")
@@ -15022,7 +15013,7 @@ def LCD4linuxPIC(self, session):
 			if self.SaveisMediaPlayer != isMediaPlayer:
 				getBilder()
 				rmFile(PICfritz)
-			L4logE("MP-Mode", isMediaPlayer)
+			L4logE("MP-Mode:", isMediaPlayer or _("no"))
 	QuickList = [[], [], []]
 	Dunkel = ""
 	MAX_W, MAX_H = getResolution(LCD4linux.LCDType1.value, LCD4linux.LCDRotate1.value)
