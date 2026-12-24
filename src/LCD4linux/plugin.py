@@ -11,6 +11,10 @@
 #########################################################################################################
 
 # PYTHON IMPORTS
+# Note: icalendar, mutagen and requests are not imported here but in the functions that
+# use them. Importing them takes several seconds on a slow receiver, and this file is
+# loaded while Enigma2 starts, so the time would be added to every start although these
+# packages are only needed for single elements (calendar, cover, downloads).
 from base64 import b64encode
 from calendar import Calendar, monthrange, weekheader, month_name
 from colorsys import rgb_to_hls, hls_to_rgb
@@ -23,15 +27,10 @@ from gc import enable, disable
 from glob import glob, iglob
 from html import unescape
 from http.server import HTTPServer, BaseHTTPRequestHandler
-from icalendar import vDatetime, Calendar as iCalendar
 from imaplib import IMAP4_SSL, IMAP4
 from io import BytesIO
 from json import loads
 from math import pi, floor, cos, isclose
-from mutagen.id3 import ID3
-from mutagen.mp3 import MP3
-from mutagen.flac import FLAC
-from mutagen.easyid3 import EasyID3
 from locale import getlocale, setlocale, LC_ALL
 from os import remove, mkdir, rename, system, stat, symlink
 from os.path import exists, islink, isdir, realpath, isfile, join, normpath, basename, getmtime, dirname, splitext
@@ -40,7 +39,6 @@ from poplib import POP3_SSL, POP3
 from queue import Queue
 from random import shuffle, choice
 from re import findall, sub
-from requests import post, get, exceptions
 from shutil import disk_usage
 from socket import setdefaulttimeout
 from socketserver import ThreadingMixIn
@@ -3000,6 +2998,7 @@ def ICSdownloads():
 	if (len(ICSlist) == 0 and LCD4linux.CalPlanerFS.value is False) or ICSdownrun is True:
 		PICcal = None
 		return
+	from icalendar import vDatetime, Calendar as iCalendar  # Imported here, see the note at the top of the file.
 	ICSdownrun = True
 	ICS.clear()
 	if LCD4linux.CalPlanerFS.value is True:
@@ -4314,6 +4313,7 @@ def getHTMLwww(fn, url):
 
 
 def url_get(url, params, method, API):
+	from requests import post, get  # Imported here, see the note at the top of the file.
 	headers = {}
 	headers["Authorization"] = f"Bearer {API}"
 	if method == 'POST':
@@ -4923,6 +4923,7 @@ def getPage(link, success, fail=None, headers=None, params=None, timeout=(3.05, 
 	if "User-Agent" not in headers:
 		headers["User-Agent"] = AGENT
 	link = link.replace("\n", "").replace(" ", "%20")
+	from requests import get, exceptions  # Imported here, see the note at the top of the file.
 	try:
 		response = get(link, headers=headers, params=params, timeout=timeout)
 		response.raise_for_status()
@@ -4934,6 +4935,7 @@ def getPage(link, success, fail=None, headers=None, params=None, timeout=(3.05, 
 
 def downloadPage(link, file, success, fail=None):
 	link = link.replace("\n", "").replace(" ", "%20")
+	from requests import get, exceptions  # Imported here, see the note at the top of the file.
 	try:
 		response = get(link, timeout=(3.05, 6))
 		response.raise_for_status()
@@ -11116,6 +11118,11 @@ def LCD4linuxPIC(self):
 			audio = None
 			if sreffile.lower().endswith(".mp3") or sreffile.lower().endswith(".flac"):
 				if not isfile(MP3tmp):
+					# Imported here, see the note at the top of the file.
+					from mutagen.id3 import ID3
+					from mutagen.mp3 import MP3
+					from mutagen.flac import FLAC
+					from mutagen.easyid3 import EasyID3
 					if sreffile.lower().endswith(".mp3"):
 						try:
 							audio = ID3(sreffile)
@@ -13703,6 +13710,9 @@ def LCD4linuxPIC(self):
 				MP3title = ""
 				MP3artist = ""
 				try:
+					# Imported here, see the note at the top of the file.
+					from mutagen.mp3 import MP3
+					from mutagen.easyid3 import EasyID3
 					audio = MP3(sreffile, ID3=EasyID3)
 				except Exception:
 					audio = None
