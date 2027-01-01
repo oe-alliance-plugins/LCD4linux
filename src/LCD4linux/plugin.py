@@ -9679,8 +9679,15 @@ class UpdateStatus(Screen):
 				self.LisTimeshift = service.timeshift() and service.timeshift().isTimeshiftActive()
 				L4logE("Timeshift", self.LisTimeshift)
 				if self.Lpath:  # Movie
+					mod = modules.get("Plugins.Extensions.DreamPlex.DP_PlayerExtras")
+					nowPlaying = getattr(mod, "nowPlaying", None)
+					dp = nowPlaying.getData() if nowPlaying else {}
 					seek = service and service.seek()
-					if seek:
+					if dp and dp.get("Active"):
+						length = dp.get("Length", 0)
+						self.Llength = [0, length * 90000] if length else [-1, 0]
+						self.Lposition = [0, dp.get("CurrentTime", 0) * 90000]
+					elif seek:
 						self.Llength = seek.getLength()
 						self.Lposition = seek.getPlayPosition()
 						if self.Llength is not None:
@@ -9691,7 +9698,6 @@ class UpdateStatus(Screen):
 					else:
 						self.Llength = None
 						self.Lposition = None
-
 				info = service and service.info()
 				if info is not None:
 					if (BitrateRegistred is True and not Standby.inStandby and ((str(LCD4linux.Bitrate.value) != "0" and isMediaPlayer == "") or (str(LCD4linux.MPBitrate.value) != "0" and isMediaPlayer != "")) and self.ref != self.LsreftoString):
